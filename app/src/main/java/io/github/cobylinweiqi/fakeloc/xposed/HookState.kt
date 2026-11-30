@@ -84,7 +84,21 @@ internal object HookState {
 
     /** Re-decodes the snapshot from the remote preferences. */
     fun reload() {
-        current = ConfigCodec.decode(preferences?.getString(Keys.CONFIG, null))
+        val wasPlaying = current.playing
+        // A preference read that throws must not leave the previous (possibly
+        // spoofing) snapshot in place: fail safe, and let the next read retry.
+        val decoded = runCatching {
+            ConfigCodec.decode(preferences?.getString(Keys.CONFIG, null))
+        }.getOrElse {
+            HookKit.error(TAG, "cannot read remote config; failing safe", it)
+            SpoofConfig()
+        }
+        current = decoded
+        if (wasPlaying && !decoded.playing) {
+            // Getter hooks step aside on the next read, so any Location object
+            // we rewrote earlier would otherwise keep answering with our numbers.
+            LocationRestore.restoreAll()
+        }
         lastReloadMs = SystemClock.elapsedRealtime()
     }
 

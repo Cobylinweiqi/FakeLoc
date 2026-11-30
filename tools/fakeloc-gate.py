@@ -1059,8 +1059,14 @@ EXPECTED = {
         # privacy consent before constructing a search client. Cold-starting
         # straight into settings used to leave the flag unset, so the SDK
         # refused locally (status -1) and the probe said "no answer".
-        "versionCode = 29": 1,
-        'versionName = "1.17.2"': 1,
+        # v1.17.3 — switch-off now cleans up after itself: a one-shot consumer
+        # in flight and a cached, in-place rewritten Location no longer keep
+        # reporting the anchor once playing is false; remote writes are
+        # serialised and a value that missed a service outage is re-pushed.
+        "versionCode = 30": 1,
+        'versionName = "1.17.3"': 1,
+        "versionCode = 29": 0,
+        'versionName = "1.17.2"': 0,
         "versionCode = 28": 0,
         'versionName = "1.17.1"': 0,
         "versionCode = 27": 0,

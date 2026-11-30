@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * What the address resolver is doing, for the one line under the coordinates.
@@ -87,6 +89,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, store.serviceAvailable)
 
     private var lastLocationRequestMs = 0L
+
+    /**
+     * Serialises remote writes. Two updates used to capture their own snapshots
+     * and race across binder `commit()`s, so an in-flight reverse-geocode could
+     * land after the user pressed "off" and put `playing=true` back into the
+     * remote preferences. Reading the newest snapshot under a lock makes the
+     * last UI state the last persisted state.
+     */
+    private val saveMutex = Mutex()
 
     private val _addressState = MutableStateFlow(AddressState.SETTLED)
 
@@ -144,8 +155,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            if (!store.save(next)) {
-                _messages.tryEmit(R.string.service_unbound_title)
+            saveMutex.withLock {
+                // Not `next`: a newer update may have landed while this coroutine
+                // waited for the lock. Persisting the captured value is how an
+                // "off" press used to lose to an older address write.
+                if (!store.save(_config.value)) {
+                    _messages.tryEmit(R.string.service_unbound_title)
+                }
             }
         }
     }
@@ -227,13 +243,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // used this button for.
         _config.value = SpoofConfig(places = _config.value.places)
         viewModelScope.launch(Dispatchers.IO) {
-            store.clearMirror()
-            store.save(_config.value)
+            saveMutex.withLock {
+                store.clearMirror()
+                if (!store.save(_config.value)) {
+                    _messages.tryEmit(R.string.service_unbound_title)
+                }
+            }
         }
     }
 
     /** Pulls the config back from the store, e.g. after the service (re)binds. */
     fun reload() {
+        // A toggle made while LSPosed's service was down lives only in the
+        // mirror. Push it out first, or the hooks keep the pre-outage value.
+        store.syncPending()
         _config.value = store.load()
     }
 

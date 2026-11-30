@@ -52,8 +52,18 @@ internal object LocationPayload {
     private val readers: MutableMap<Class<*>, (Any) -> List<*>?> =
         Collections.synchronizedMap(HashMap())
 
-    /** Rewrites every [Location] found in [value]. */
+    /**
+     * Rewrites every [Location] found in [value].
+     *
+     * The switch is checked *here*, at the one entry point every caller goes
+     * through, rather than trusted to each caller. A one-shot `getCurrentLocation`
+     * consumer is wrapped while spoofing is on and delivered when it is off;
+     * without this guard the in-flight callback still gets its fix rewritten
+     * after the user switched everything off. Every other caller already had its
+     * own check, so this only closes the gap they cannot see.
+     */
     fun overwriteAll(value: Any?, path: String) {
+        if (!HookState.active()) return
         when (value) {
             null -> Unit
             is Location -> overwriteOne(value, path)
@@ -68,7 +78,12 @@ internal object LocationPayload {
         // separates "a real fix arrived on this path and was rewritten" from
         // "this path never fires" — and the two need opposite fixes.
         Diag.observeFix(path, location)
+        // The app may keep this very object. Snapshot it, so switching off can
+        // put the real coordinates back instead of leaving our numbers in what
+        // is now the app's own cache.
+        LocationRestore.remember(location)
         HookState.applyTo(location)
+        LocationRestore.markWritten(location)
     }
 
     private fun readerFor(type: Class<*>): (Any) -> List<*>? {

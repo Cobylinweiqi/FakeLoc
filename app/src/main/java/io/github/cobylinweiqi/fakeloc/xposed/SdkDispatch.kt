@@ -119,6 +119,11 @@ internal abstract class CapturedListener(
     private val ref = WeakReference(listener)
 
     final override fun push() {
+        // The tick checks the switch before walking its snapshot, but a toggle
+        // can land between that check and this delivery. Re-check at the last
+        // point before a fake fix is built, so a shutdown mid-tick cannot push
+        // one more spoofed callback into a process that is already off.
+        if (!HookState.active()) return
         val target = ref.get() ?: return
         runCatching { deliver(target) }
     }
