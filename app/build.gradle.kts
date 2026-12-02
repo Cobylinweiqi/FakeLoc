@@ -59,9 +59,13 @@ android {
         // (tools/icon-master-pixel.png); make-icons.py re-derives both layers
         // from it, re-measured against the new composition.
         //
-        // versionCode 28 continues past 1.17.0's 27.
-        versionCode = 28
-        versionName = "1.17.1"
+        // versionCode 30 continues past 1.17.2's 29. 1.17.3 fixes switch-off:
+        // an in-flight one-shot callback and a cached, in-place rewritten
+        // Location could keep reporting the anchor after the master switch was
+        // turned off, and a racing remote write could put playing=true back
+        // behind the UI's back. Both are now closed at their common chokepoints.
+        versionCode = 30
+        versionName = "1.17.3"
 
         ndk {
             // **arm64-v8a only.** The bundled engine publishes both ARM variants,
